@@ -113,4 +113,6 @@ window.SONGS = [
     d: 227, f: "tracks/UNSTOPPABLE.mp3", n: -4.0, r: "https://github.com/Rishit-1010/Stereo/releases/download/Stereo1/UNSTOPPABLE.mp3" },
   { t: "X-Cool", c: "phonk", g: "Phonk",
     d: 115, f: "tracks/X-COOL.mp3", n: -11.0, r: "https://github.com/Rishit-1010/Stereo/releases/download/Stereo1/X-COOL.mp3" },
+  { t: "Baila Lento", c: "phonk", g: "Phonk",
+    d: 215, f: "tracks/BAILA.LENTO.mp3", n: 0 },
 ];
