@@ -117,4 +117,8 @@ window.SONGS = [
     d: 84, f: "tracks/BAILA.LENTO.mp3", n: -11.0 },
   { t: "Ravana Tandav", c: "devotional", g: "Devotional",
     d: 116, f: "tracks/RAVANA.TANDAV.mp3", n: -12.7 },
+  { t: "Te Conoc", c: "phonk", g: "Phonk",
+    d: 140, f: "tracks/phonk/TE.CONOC.mp3", n: -10.0 },
+  { t: "X Tali", c: "phonk", g: "Phonk",
+    d: 72, f: "tracks/phonk/X-TALI.mp3", n: -9.7 },
 ];
