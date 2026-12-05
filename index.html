@@ -147,11 +147,33 @@
 
     <!-- ---------- song list ---------- -->
     <section id="listView" class="view" aria-label="Songs">
+      <!-- bar shown instead of the heading while songs are selected -->
+      <div class="sel-bar col" id="selBar" hidden>
+        <div class="sel-top">
+          <button type="button" class="sel-close" id="selClose" aria-label="Cancel selection"><svg class="ico"><use href="#i-x"/></svg></button>
+          <b class="sel-count" id="selCount">0 selected</b>
+          <button type="button" class="sel-all" id="selAll">Select all</button>
+        </div>
+        <div class="sel-actions" id="selActions">
+          <button type="button" class="sel-btn" data-sel="play"><svg class="ico fill"><use href="#i-play"/></svg><span>Play</span></button>
+          <button type="button" class="sel-btn" data-sel="next"><svg class="ico"><use href="#i-next"/></svg><span>Play next</span></button>
+          <button type="button" class="sel-btn" data-sel="queue"><svg class="ico"><use href="#i-queue"/></svg><span>Add to queue</span></button>
+          <button type="button" class="sel-btn" data-sel="like"><svg class="ico"><use href="#i-heart"/></svg><span id="selLikeTxt">Like</span></button>
+          <button type="button" class="sel-btn" data-sel="offline"><svg class="ico"><use href="#i-cloud-check"/></svg><span id="selOfflineTxt">Save offline</span></button>
+          <button type="button" class="sel-btn" data-sel="playlist"><svg class="ico"><use href="#i-plus"/></svg><span>Add to playlist</span></button>
+          <button type="button" class="sel-btn" data-sel="unplaylist" hidden><svg class="ico"><use href="#i-x"/></svg><span>Remove from playlist</span></button>
+          <button type="button" class="sel-btn danger" data-sel="delete" hidden><svg class="ico"><use href="#i-trash"/></svg><span>Delete</span></button>
+        </div>
+      </div>
       <div class="coll-head col">
         <p class="coll-label">COLLECTION</p>
         <div class="coll-row">
           <h1 class="coll-title" id="collTitle">All Tracks</h1>
           <!-- both buttons are shown only on playlists a visitor created; never on All Tracks, Phonk, Liked Songs, etc. -->
+          <!-- starts song selection (same as long-pressing a song) -->
+          <button type="button" class="sel-start" id="selStart" aria-label="Select songs">
+            <svg class="ico"><use href="#i-check"/></svg><span>Select</span>
+          </button>
           <button type="button" class="add-pl" id="plAddSongs" aria-label="Add songs to this playlist" hidden>
             <svg class="ico"><use href="#i-plus"/></svg><span>Add songs</span>
           </button>

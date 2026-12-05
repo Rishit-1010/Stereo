@@ -361,12 +361,14 @@ input { font: inherit; color: inherit; }
   background: linear-gradient(95deg, var(--accent) 20%, color-mix(in oklab, var(--accent) 45%, var(--ink)));
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
 }
-.del-pl, .add-pl {
+.del-pl, .add-pl, .sel-start {
   flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 20px;
   border: 1px solid var(--line-2); background: var(--s1); color: var(--accent);
   font: 600 13.5px/1 var(--f-karla); white-space: nowrap; transition: transform .2s var(--ease), border-color .2s, background .2s;
 }
-.del-pl .ico, .add-pl .ico { width: 16px; height: 16px; }
+.del-pl .ico, .add-pl .ico, .sel-start .ico { width: 16px; height: 16px; }
+.sel-start { margin-left: auto; color: var(--text); }
+.sel-start + .add-pl { margin-left: 0; }
 .add-pl + .del-pl { margin-left: -6px; }
 .list-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 20px 0 32px; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .empty { width: min(980px, calc(100% - clamp(24px, 6vw, 88px))); margin: 0 auto; padding: 28px 4px 0; font: 400 16px/1.5 var(--f-karla); color: var(--muted); }
@@ -605,7 +607,7 @@ body.is-sorting { user-select: none; -webkit-user-select: none; }
   .ctl-play:hover { transform: scale(1.07); box-shadow: 0 12px 36px var(--glow); }
   .ext:hover { transform: scale(1.14); color: var(--accent); }
   .range:hover::-webkit-slider-thumb { transform: scale(1.25); }
-  .del-pl:hover, .add-pl:hover { transform: translateY(-2px); border-color: var(--accent); background: var(--s2); }
+  .del-pl:hover, .add-pl:hover, .sel-start:hover { transform: translateY(-2px); border-color: var(--accent); background: var(--s2); }
   .theme-trigger:hover { transform: translateY(-1px); border-color: var(--line-2); background: var(--s2); }
   .search:hover { border-color: var(--line-2); }
   .start-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 22px var(--glow); }
@@ -831,8 +833,8 @@ body.is-sorting { user-select: none; -webkit-user-select: none; }
   #main { grid-column: 1; }
   .col { width: min(760px, calc(100% - 20px)); }
   .coll-head { padding: 12px 0 0 6px; }
-  .del-pl, .add-pl { width: 40px; padding: 0; justify-content: center; }
-  .del-pl span, .add-pl span { display: none; }
+  .del-pl, .add-pl, .sel-start { width: 40px; padding: 0; justify-content: center; }
+  .del-pl span, .add-pl span, .sel-start span { display: none; }
   .list-scroll { padding: 12px 0 18px; scrollbar-gutter: auto; }
   .empty { width: min(760px, calc(100% - 20px)); padding: 24px 10px 0; }
 
@@ -1056,3 +1058,40 @@ body.no-react .is-playing .np-glow {
 .speed-switch.on { border-color: var(--accent); }
 .speed-switch.on .sw-knob { background: color-mix(in oklab, var(--accent) 30%, var(--s1)); border-color: var(--accent); }
 .speed-switch.on .sw-knob::after { translate: 18px 0; background: var(--accent); }
+
+/* ------------------------------ selecting songs ------------------------------ */
+/* the bar replaces the heading while songs are selected */
+body.selecting #listView .coll-head { display: none; }
+.sel-bar { flex: none; margin-top: clamp(12px, 2.4vw, 24px); padding: 12px 14px 12px; border: 1px solid var(--line-2); border-radius: 20px; background: linear-gradient(95deg, var(--s3), var(--s1) 85%); box-shadow: 0 10px 30px color-mix(in oklab, var(--accent) 10%, transparent); animation: sel-in .28s var(--ease); }
+.sel-bar[hidden] { display: none; }
+@keyframes sel-in { from { opacity: 0; translate: 0 -8px; } to { opacity: 1; translate: 0 0; } }
+.sel-top { display: flex; align-items: center; gap: 12px; }
+.sel-close { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--text); background: var(--s2); transition: transform .2s var(--ease), background .2s; }
+.sel-close:hover { transform: scale(1.06); background: var(--s3); }
+.sel-close .ico { width: 16px; height: 16px; }
+.sel-count { flex: 1; min-width: 0; font: 400 18px/1 var(--f-anta); color: var(--accent); font-variant-numeric: tabular-nums; }
+.sel-all { flex: none; padding: 8px 14px; border-radius: 16px; border: 1px solid var(--line-2); color: var(--text); font: 600 13px/1 var(--f-karla); transition: border-color .2s, background .2s; }
+.sel-all:hover { border-color: var(--accent); background: var(--s2); }
+.sel-actions { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.sel-actions::-webkit-scrollbar { display: none; }
+.sel-btn { flex: none; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 19px; border: 1px solid var(--line-2); background: var(--s1); color: var(--text); font: 600 13px/1 var(--f-karla); white-space: nowrap; transition: transform .2s var(--ease), border-color .2s, background .2s, color .2s; }
+.sel-btn[hidden] { display: none; }
+.sel-btn .ico { width: 16px; height: 16px; color: var(--accent); }
+.sel-btn .ico.fill { fill: currentColor; }
+.sel-btn:hover { transform: translateY(-2px); border-color: var(--accent); background: var(--s2); }
+.sel-btn.danger, .sel-btn.danger .ico { color: #ff6b6b; }
+
+/* the round tick that replaces the track number */
+.row .check { position: absolute; left: 0; top: 50%; translate: 0 -50%; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--faint); display: none; place-items: center; color: var(--on-accent); transition: background .15s, border-color .15s; }
+.row .check .ico { width: 13px; height: 13px; stroke-width: 3; opacity: 0; transition: opacity .15s; }
+body.selecting .row .check { display: grid; }
+body.selecting .row .num b, body.selecting .row .bars { opacity: 0; }
+.row.selected { background: color-mix(in oklab, var(--accent) 14%, var(--s1)); border-color: color-mix(in oklab, var(--accent) 50%, transparent); }
+.row.selected .check { background: var(--accent); border-color: var(--accent); }
+.row.selected .check .ico { opacity: 1; }
+/* while selecting, a tap ticks the song, so the heart and play buttons rest */
+body.selecting .row .like, body.selecting .row .rplay { pointer-events: none; opacity: .3; }
+/* hold feedback + no phone callout menu on a long-press */
+.row { -webkit-touch-callout: none; }
+.row.pressing { transform: scale(.985); background: var(--s2); }
+@media (prefers-reduced-motion: reduce) { .sel-bar { animation: none; } }

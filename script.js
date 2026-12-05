@@ -320,15 +320,19 @@
     return String(S.col).startsWith('pl:') && !S.query.trim();
   }
 
+  /* Song selection mode (long-press / right-click / Ctrl-click a song). `ids` are the selected song ids. */
+  const sel = { on: false, ids: new Set(), last: null, swallow: false, pressTimer: 0, pressAt: 0, longAt: 0 };
+
   function rowHtml(s, i) {
     const on = S.liked.has(s.id);
     const playing = s.id === S.cur;
     const canDrag = isPlaylistReorderable();
     const durStr = s.duration ? fmt(s.duration) : '';
     const isOffline = S.offline.has(s.id);
-    return `<li class="row${playing ? ' playing' : ''}${canDrag ? ' can-drag' : ''}" data-id="${s.id}" tabindex="0" role="button" aria-label="Play ${esc(s.title)}">` +
+    const picked = sel.ids.has(s.id);
+    return `<li class="row${playing ? ' playing' : ''}${canDrag ? ' can-drag' : ''}${picked ? ' selected' : ''}" data-id="${s.id}" tabindex="0" role="button" aria-label="Play ${esc(s.title)}"${sel.on ? ` aria-selected="${picked}"` : ''}>` +
       (canDrag ? `<span class="grip" aria-hidden="true" title="Drag to reorder"><svg class="ico"><use href="#i-grip"/></svg></span>` : '') +
-      `<span class="num"><b>${pad2(i + 1)}</b><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span></span>` +
+      `<span class="num"><b>${pad2(i + 1)}</b><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span class="check" aria-hidden="true"><svg class="ico"><use href="#i-check"/></svg></span></span>` +
       `<span class="thumb" aria-hidden="true"></span>` +
       `<span class="meta"><span class="title">${esc(s.title)}</span><span class="genre">${esc(s.genre)}</span></span>` +
       `<span class="dur">${durStr}</span>` +
@@ -470,6 +474,7 @@
     $('#plAddSongs').hidden = !onPlaylist;
     $('#plDelete').hidden = !onPlaylist;
     syncNav();
+    if (sel.on) syncSelect();
   }
 
   function syncNav() {
@@ -483,6 +488,7 @@
 
   /* ------------------------------- views ---------------------------------- */
   function showView(v, push) {
+    if (v === 'np') exitSelect(true);
     S.view = v;
     app.dataset.view = v;
     $('#listView').hidden = v !== 'list';
@@ -491,10 +497,15 @@
     if (v === 'np' && push !== false) { try { history.pushState({ np: 1 }, ''); } catch (e) {} }
     syncAutoTheme();
   }
-  window.addEventListener('popstate', () => { if (S.view === 'np') showView('list', false); closeSidebar(); });
+  window.addEventListener('popstate', () => {
+    if (sel.on && S.view === 'list') { exitSelect(true); return; } /* back button = cancel selecting */
+    if (S.view === 'np') showView('list', false);
+    closeSidebar();
+  });
 
   function go(col) {
     closeSidebar();
+    exitSelect();
     if (col === 'np') { showView('np'); return; }
     S.col = col; S.query = ''; $('#search').value = '';
     const wasNp = S.view === 'np';
@@ -771,14 +782,21 @@
   }
 
   listEl.addEventListener('click', e => {
+    if (sel.swallow) { sel.swallow = false; e.preventDefault(); return; } /* the click that ends a long-press */
     if (e.target.closest('.grip')) { e.preventDefault(); e.stopPropagation(); return; }
+    const pick = e.target.closest('.row');
+    if (pick && sel.on) { toggleSelect(pick.dataset.id, e.shiftKey); return; }          /* selecting: tap = tick / untick */
+    if (pick && (e.ctrlKey || e.metaKey) && !e.target.closest('button')) { enterSelect(pick.dataset.id); return; } /* desktop: Ctrl/Cmd-click starts it */
     const like = e.target.closest('[data-like]');
     if (like) { e.stopPropagation(); toggleLike(like.dataset.like); return; }
     const row = e.target.closest('.row');
     if (row) playFromRow(row.dataset.id);
   });
   listEl.addEventListener('keydown', e => {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('row')) { e.preventDefault(); playFromRow(e.target.dataset.id); }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('row')) {
+      e.preventDefault();
+      if (sel.on) toggleSelect(e.target.dataset.id); else playFromRow(e.target.dataset.id);
+    }
   });
 
   /* Now Playing cover: spins as a circle while playing; on pause it eases back upright and morphs to the square */
@@ -1228,7 +1246,7 @@
   });
 
   /* ------------------------------- liking --------------------------------- */
-  function toggleLike(id) {
+  function toggleLike(id, quiet) {
     if (S.liked.has(id)) S.liked.delete(id); else S.liked.add(id);
     store.set('liked', Array.from(S.liked));
     const on = S.liked.has(id);
@@ -1240,7 +1258,7 @@
       if (!listEl.children.length) { emptyEl.textContent = EMPTY_MSG.liked; emptyEl.hidden = false; }
       else $$('.row .num', listEl).forEach((n, i) => { (n.firstElementChild || n).textContent = pad2(i + 1); });
     }
-    toast(on ? 'Added to Liked Songs' : 'Removed from Liked Songs', 1600);
+    if (!quiet) toast(on ? 'Added to Liked Songs' : 'Removed from Liked Songs', 1600);
   }
   function syncLike() {
     const b = $('#npLike'); const on = S.liked.has(S.cur);
@@ -1293,32 +1311,42 @@
   });
 
   /* --------------------------- offline caching ---------------------------- */
+  /* saves one song into the offline cache (returns true on success) */
+  async function offlineSave(id) {
+    const s = libMap.get(id);
+    if (!s || s.user) return false; /* songs you added yourself already live on this device */
+    try {
+      const res = await fetch(s.src);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const c = await caches.open('stereo-audio-v1');
+      await c.put(s.src, res);
+      S.offline.add(id);
+      store.set('offline', Array.from(S.offline));
+      return true;
+    } catch (e) { return false; }
+  }
+  /* removes one song from the offline cache */
+  async function offlineRemove(id) {
+    const s = libMap.get(id);
+    S.offline.delete(id);
+    store.set('offline', Array.from(S.offline));
+    try { const c = await caches.open('stereo-audio-v1'); if (s) await c.delete(s.src, { ignoreSearch: true }); } catch (e) {}
+  }
   async function toggleOffline(id) {
     const s = libMap.get(id);
     if (!s) return;
     if (S.offline.has(id)) {
-      S.offline.delete(id);
-      store.set('offline', Array.from(S.offline));
-      try {
-        const c = await caches.open('stereo-audio-v1');
-        await c.delete(s.src, { ignoreSearch: true });
-      } catch (e) {}
+      await offlineRemove(id);
       syncOffline();
       renderList(false);
       toast(`Removed “${s.title}” from offline storage`, 2000);
     } else {
       toast(`Saving “${s.title}” for offline…`, 2200);
-      try {
-        const res = await fetch(s.src);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const c = await caches.open('stereo-audio-v1');
-        await c.put(s.src, res);
-        S.offline.add(id);
-        store.set('offline', Array.from(S.offline));
+      if (await offlineSave(id)) {
         syncOffline();
         renderList(false);
         toast(`“${s.title}” is now saved offline! 🎉`, 2500);
-      } catch (e) {
+      } else {
         toast(`Couldn't save “${s.title}” offline`, 3000);
       }
     }
@@ -1717,6 +1745,191 @@
     toast('Song removed');
   });
 
+
+  /* ============================ song selection ============================
+     Start:  long-press a song (touch or mouse hold), right-click it, Ctrl/Cmd-click it, or press "Select".
+     Then tap songs to tick / untick (Shift-click ticks a range). The bar on top offers what to do with them.
+     Leave:  the X button, Esc, the phone's back button, or untick the last song. */
+  const selBar = $('#selBar'), selCount = $('#selCount');
+  const selOrdered = () => {                       /* selected ids, in the order they appear in the list */
+    const vis = visibleSongs().map(s => s.id);
+    return vis.filter(id => sel.ids.has(id)).concat([...sel.ids].filter(id => vis.indexOf(id) < 0));
+  };
+
+  function enterSelect(id) {
+    if (!sel.on) {
+      sel.on = true;
+      document.body.classList.add('selecting');
+      try { history.pushState({ sel: 1 }, ''); } catch (e) {}  /* so the back button cancels selecting */
+      listEl.querySelectorAll('.row').forEach(r => r.setAttribute('aria-selected', 'false'));
+    }
+    if (id) { sel.ids.add(id); sel.last = id; }
+    syncSelect();
+  }
+  function exitSelect(fromPop) {
+    if (!sel.on) return;
+    sel.on = false; sel.ids.clear(); sel.last = null;
+    document.body.classList.remove('selecting');
+    listEl.querySelectorAll('.row').forEach(r => { r.classList.remove('selected'); r.removeAttribute('aria-selected'); });
+    selBar.hidden = true;
+    if (!fromPop) { try { if (history.state && history.state.sel) history.back(); } catch (e) {} }
+  }
+  function toggleSelect(id, range) {
+    if (range && sel.last && sel.last !== id) {     /* Shift-click: everything between the last tick and this one */
+      const vis = visibleSongs().map(s => s.id), a = vis.indexOf(sel.last), b = vis.indexOf(id);
+      if (a >= 0 && b >= 0) vis.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => sel.ids.add(x));
+    } else if (sel.ids.has(id)) sel.ids.delete(id); else sel.ids.add(id);
+    sel.last = id;
+    if (!sel.ids.size) { exitSelect(); return; }    /* nothing left ticked: leave, like WhatsApp */
+    syncSelect();
+  }
+  /* refreshes ticks, the count and which action buttons make sense for the current selection */
+  function syncSelect() {
+    selBar.hidden = !sel.on;
+    if (!sel.on) return;
+    listEl.querySelectorAll('.row').forEach(r => {
+      const on = sel.ids.has(r.dataset.id);
+      r.classList.toggle('selected', on); r.setAttribute('aria-selected', String(on));
+    });
+    const ids = selOrdered(), songs = ids.map(id => libMap.get(id)).filter(Boolean);
+    selCount.textContent = ids.length === 1 ? '1 selected' : ids.length + ' selected';
+    const vis = visibleSongs();
+    $('#selAll').textContent = vis.length && vis.every(s => sel.ids.has(s.id)) ? 'Clear' : 'Select all';
+    const dl = songs.filter(s => !s.user), allLiked = songs.every(s => S.liked.has(s.id));
+    const allOffline = dl.length && dl.every(s => S.offline.has(s.id));
+    $('#selLikeTxt').textContent = allLiked ? 'Unlike' : 'Like';
+    $('#selOfflineTxt').textContent = allOffline ? 'Remove offline' : 'Save offline';
+    $('[data-sel="offline"]', selBar).hidden = !dl.length;                 /* own songs are already on this device */
+    $('[data-sel="unplaylist"]', selBar).hidden = !isPlaylistReorderable(); /* only inside a playlist you made */
+    $('[data-sel="delete"]', selBar).hidden = !(songs.length && songs.every(s => s.user));
+  }
+
+  /* what each button does (selection is read first, then the mode is closed) */
+  async function runSelAction(act) {
+    const ids = selOrdered(), songs = ids.map(id => libMap.get(id)).filter(Boolean);
+    if (!songs.length) return;
+    const n = songs.length, word = n === 1 ? '1 song' : n + ' songs';
+    if (act === 'playlist') { openAddToPlaylist(ids); exitSelect(); return; }
+    if (act === 'delete') {
+      exitSelect();
+      await deleteUserSongs(ids);
+      return;
+    }
+    exitSelect();
+    if (act === 'play') {                                   /* play the selection from the first song */
+      S.originalQueue = ids.slice();
+      if (S.shuffle) {
+        const rest = ids.slice(1);
+        for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+        S.queue = [ids[0], ...rest];
+      } else S.queue = ids.slice();
+      loadSong(ids[0], true);
+    } else if (act === 'next' || act === 'queue') {          /* play next = right after the current song; queue = at the end */
+      if (!S.cur) { S.originalQueue = ids.slice(); S.queue = ids.slice(); loadSong(ids[0], true); return; }
+      if (S.queue.indexOf(S.cur) < 0) setQueueFromView();
+      for (const q of ['queue', 'originalQueue']) {
+        const arr = S[q].filter(id => id === S.cur || ids.indexOf(id) < 0);
+        const at = arr.indexOf(S.cur);
+        if (act === 'next') arr.splice(at < 0 ? arr.length : at + 1, 0, ...ids.filter(id => id !== S.cur));
+        else arr.push(...ids.filter(id => id !== S.cur));
+        S[q] = arr;
+      }
+      toast(act === 'next' ? `${word} will play next` : `${word} added to the queue`, 2200);
+    } else if (act === 'like') {
+      const target = !songs.every(s => S.liked.has(s.id));    /* all liked -> unlike, otherwise like all */
+      songs.forEach(s => { if (S.liked.has(s.id) !== target) toggleLike(s.id, true); });
+      toast(target ? `${word} added to Liked Songs` : `${word} removed from Liked Songs`, 2000);
+    } else if (act === 'offline') {
+      const dl = songs.filter(s => !s.user);
+      if (dl.every(s => S.offline.has(s.id))) {                /* all saved -> remove them */
+        for (const s of dl) await offlineRemove(s.id);
+        toast(`${dl.length === 1 ? '1 song' : dl.length + ' songs'} removed from offline storage`, 2200);
+      } else {
+        const todo = dl.filter(s => !S.offline.has(s.id)); let ok = 0;
+        toast(`Saving ${todo.length === 1 ? '1 song' : todo.length + ' songs'} for offline…`, 2600);
+        for (const s of todo) { if (await offlineSave(s.id)) ok++; }
+        toast(ok === todo.length ? `${ok === 1 ? '1 song' : ok + ' songs'} saved offline! 🎉` : `Saved ${ok} of ${todo.length} offline (${todo.length - ok} failed)`, 3200);
+      }
+      syncOffline(); renderList(false);
+    } else if (act === 'unplaylist') {
+      const pl = S.playlists.find(p => 'pl:' + p.id === S.col);
+      if (pl) { pl.songs = pl.songs.filter(id => ids.indexOf(id) < 0); savePlaylists(); renderList(false); toast(`${word} removed from “${pl.name}”`, 2200); }
+    }
+  }
+
+  /* deletes songs you added yourself (never the built-in ones) */
+  async function deleteUserSongs(ids) {
+    const gone = ids.map(id => libMap.get(id)).filter(s => s && s.user);
+    if (!gone.length) return;
+    if (!confirm(gone.length === 1 ? `Remove “${gone[0].title}” from your library on this device?` : `Remove these ${gone.length} songs from your library on this device?`)) return;
+    const wasCur = gone.some(s => s.id === S.cur);
+    if (wasCur) { S.wantPlay = false; audio.pause(); }
+    for (const s of gone) { try { await DB.del(s.id); } catch (e) {} URL.revokeObjectURL(s.src); S.liked.delete(s.id); }
+    const set = new Set(gone.map(s => s.id));
+    userSongs = userSongs.filter(x => !set.has(x.id)); rebuildLib();
+    store.set('liked', Array.from(S.liked));
+    S.recent = S.recent.filter(x => !set.has(x)); store.set('recent', S.recent);
+    S.queue = S.queue.filter(x => !set.has(x)); S.originalQueue = S.originalQueue.filter(x => !set.has(x));
+    if (wasCur) {
+      audio.removeAttribute('src'); audio.load();
+      S.cur = null;
+      const fallback = lib[0]; if (fallback) { S.cur = fallback.id; audio.src = fallback.src; }
+    }
+    renderList(false); syncNow();
+    toast(gone.length === 1 ? 'Song removed' : gone.length + ' songs removed');
+  }
+
+  selBar.addEventListener('click', e => {
+    const b = e.target.closest('[data-sel]');
+    if (b) runSelAction(b.dataset.sel);
+  });
+  $('#selClose').addEventListener('click', () => exitSelect());
+  $('#selStart').addEventListener('click', () => enterSelect());
+  $('#selAll').addEventListener('click', () => {
+    const vis = visibleSongs();
+    if (vis.every(s => sel.ids.has(s.id))) { exitSelect(); return; }
+    vis.forEach(s => sel.ids.add(s.id)); syncSelect();
+  });
+
+  /* long-press: hold a song for ~0.5 s without moving. Works for touch and mouse; scrolling cancels it. */
+  const LONG_PRESS_MS = 500;
+  const stopPress = () => { clearTimeout(sel.pressTimer); sel.pressTimer = 0; $$('.row.pressing', listEl).forEach(r => r.classList.remove('pressing')); };
+  listEl.addEventListener('pointerdown', e => {
+    if (e.button != null && e.button !== 0) return;
+    const row = e.target.closest('.row');
+    if (!row || e.target.closest('button, .grip') || reorder) return;
+    stopPress();
+    sel.pressAt = { x: e.clientX, y: e.clientY };
+    row.classList.add('pressing');
+    sel.pressTimer = setTimeout(() => {
+      sel.pressTimer = 0; row.classList.remove('pressing');
+      sel.swallow = true; sel.longAt = Date.now();          /* the click that follows must not play / untick the song */
+      setTimeout(() => { sel.swallow = false; }, 700);
+      try { navigator.vibrate && navigator.vibrate(18); } catch (err) {}
+      if (sel.on) toggleSelect(row.dataset.id); else enterSelect(row.dataset.id);
+    }, LONG_PRESS_MS);
+  });
+  listEl.addEventListener('pointermove', e => {
+    if (sel.pressTimer && Math.hypot(e.clientX - sel.pressAt.x, e.clientY - sel.pressAt.y) > 10) stopPress();
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => listEl.addEventListener(ev, stopPress));
+  /* right-click (desktop) also starts selecting; also stops the phone's own long-press menu */
+  listEl.addEventListener('contextmenu', e => {
+    const row = e.target.closest('.row');
+    if (!row) return;
+    e.preventDefault();
+    if (Date.now() - sel.longAt < 900) return;               /* the long-press already handled it */
+    if (sel.on) toggleSelect(row.dataset.id); else enterSelect(row.dataset.id);
+  });
+  /* keyboard: Esc leaves, Ctrl/Cmd+A selects everything shown */
+  document.addEventListener('keydown', e => {
+    if (!sel.on || $$('.modal').some(m => !m.hidden)) return;
+    if (e.key === 'Escape') { e.preventDefault(); exitSelect(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !(e.target.matches && e.target.matches('input, textarea'))) {
+      e.preventDefault(); visibleSongs().forEach(s => sel.ids.add(s.id)); syncSelect();
+    }
+  });
+
   /* ---------------------------- keyboard shortcuts ------------------------- */
   document.addEventListener('keydown', e => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1923,21 +2136,23 @@
     go('pl:' + id);
   });
 
-  function openAddToPlaylist(songId) {
-    const s = libMap.get(songId);
-    if (!s) return;
+  /* songIds: one id or an array of ids (when several songs are selected) */
+  function openAddToPlaylist(songIds) {
+    const ids = [].concat(songIds).filter(id => libMap.has(id));
+    if (!ids.length) return;
     if (!S.playlists.length) {
       toast('Create a playlist first');
       openCreatePlaylist();
       return;
     }
-    $('#atpSong').textContent = s.title;
+    $('#atpSong').textContent = ids.length > 1 ? `${ids.length} songs` : libMap.get(ids[0]).title;
     $('#plTargets').innerHTML = S.playlists.map(pl => {
-      const has = pl.songs.indexOf(songId) >= 0;
-      return '<button type="button" class="pl-target" data-pid="' + pl.id + '" data-sid="' + songId + '">' +
-        '<span>' + esc(pl.name) + '</span><span class="meta">' +
-        (has ? 'In playlist · tap to remove' : (pl.songs.length + ' songs · tap to add')) +
-        '</span></button>';
+      const have = ids.filter(id => pl.songs.indexOf(id) >= 0).length;
+      const info = have === ids.length ? 'In playlist · tap to remove'
+        : have ? `${have} already in · tap to add ${ids.length - have} more`
+        : `${pl.songs.length} songs · tap to add`;
+      return '<button type="button" class="pl-target" data-pid="' + pl.id + '" data-sid="' + ids.join('|') + '">' +
+        '<span>' + esc(pl.name) + '</span><span class="meta">' + info + '</span></button>';
     }).join('');
     openModal($('#addToPlModal'));
   }
@@ -1947,12 +2162,17 @@
     if (!b) return;
     const pl = S.playlists.find(p => p.id === b.dataset.pid);
     if (!pl) return;
-    const sid = b.dataset.sid;
-    const i = pl.songs.indexOf(sid);
-    if (i >= 0) { pl.songs.splice(i, 1); toast('Removed from “' + pl.name + '”'); }
-    else { pl.songs.push(sid); toast('Added to “' + pl.name + '”'); }
+    const sids = b.dataset.sid.split('|');
+    if (sids.every(id => pl.songs.indexOf(id) >= 0)) {          /* all already in: remove them */
+      pl.songs = pl.songs.filter(id => sids.indexOf(id) < 0);
+      toast(sids.length > 1 ? `Removed ${sids.length} songs from “${pl.name}”` : 'Removed from “' + pl.name + '”');
+    } else {                                                     /* otherwise add the missing ones */
+      const add = sids.filter(id => pl.songs.indexOf(id) < 0);
+      pl.songs.push(...add);
+      toast(add.length > 1 ? `Added ${add.length} songs to “${pl.name}”` : 'Added to “' + pl.name + '”');
+    }
     savePlaylists();
-    openAddToPlaylist(sid);
+    openAddToPlaylist(sids);
     if (String(S.col) === 'pl:' + pl.id) renderList(false);
   });
 
