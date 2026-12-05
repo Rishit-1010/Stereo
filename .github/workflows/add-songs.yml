@@ -1,0 +1,41 @@
+# Adds new songs to songs.js automatically.
+# Upload an mp3 into tracks/<section>/ (phonk, english, hindi, instrumental or devotional) and this
+# workflow measures it and writes its line into songs.js. Details: .github/scripts/add_songs.py
+name: Add new songs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tracks/*/**.mp3'
+      - 'tracks/*/**.MP3'
+  workflow_dispatch:        # lets you also run it by hand from the Actions tab
+
+permissions:
+  contents: write           # needed to commit the updated songs.js
+
+jobs:
+  add-songs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ffmpeg (measures length and loudness)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Add new songs to songs.js
+        run: python3 .github/scripts/add_songs.py
+
+      - name: Commit the result
+        run: |
+          if [ -f .added-songs.txt ]; then
+            MSG="Add songs: $(cat .added-songs.txt)"
+            rm .added-songs.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "$MSG"
+            git push
+          else
+            echo "Nothing to add."
+          fi

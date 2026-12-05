@@ -116,5 +116,5 @@ window.SONGS = [
   { t: "Baila Lento", c: "phonk", g: "Phonk",
     d: 84, f: "tracks/BAILA.LENTO.mp3", n: -11.0 },
   { t: "Ravana Tandav", c: "devotional", g: "Devotional",
-    d: 116, f: "tracks/RAVANA.TANDAV.mp3", n: 0},
+    d: 116, f: "tracks/RAVANA.TANDAV.mp3", n: -12.7 },
 ];
