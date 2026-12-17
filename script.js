@@ -320,6 +320,13 @@
     return String(S.col).startsWith('pl:') && !S.query.trim();
   }
 
+  /* The cover shows the song's initials instead of a music note: first letter of the first two words
+     ("Montagem Coral" -> MC, "X-Cool" -> XC, "Acido III" -> AI). A one-word title gives one letter. */
+  function initials(title) {
+    const words = String(title || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    return words.slice(0, 2).map(w => w[0].toUpperCase()).join('') || '♪';
+  }
+
   /* Song selection mode (long-press / right-click / Ctrl-click a song). `ids` are the selected song ids. */
   const sel = { on: false, ids: new Set(), last: null, swallow: false, pressTimer: 0, pressAt: 0, longAt: 0 };
 
@@ -333,7 +340,7 @@
     return `<li class="row${playing ? ' playing' : ''}${canDrag ? ' can-drag' : ''}${picked ? ' selected' : ''}" data-id="${s.id}" tabindex="0" role="button" aria-label="Play ${esc(s.title)}"${sel.on ? ` aria-selected="${picked}"` : ''}>` +
       (canDrag ? `<span class="grip" aria-hidden="true" title="Drag to reorder"><svg class="ico"><use href="#i-grip"/></svg></span>` : '') +
       `<span class="num"><b>${pad2(i + 1)}</b><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span class="check" aria-hidden="true"><svg class="ico"><use href="#i-check"/></svg></span></span>` +
-      `<span class="thumb" aria-hidden="true"></span>` +
+      `<span class="thumb" data-ini="${esc(initials(s.title))}" aria-hidden="true"></span>` +
       `<span class="meta"><span class="title">${esc(s.title)}</span><span class="genre">${esc(s.genre)}</span></span>` +
       `<span class="dur">${durStr}</span>` +
       `<span class="offline-tag${isOffline ? '' : ' empty'}"${isOffline ? ' title="Saved for offline"' : ' aria-hidden="true"'}>${isOffline ? '<svg class="ico"><use href="#i-cloud-check"/></svg>' : ''}</span>` +
@@ -1367,6 +1374,7 @@
   function syncNow() {
     const s = libMap.get(S.cur); if (!s) return;
     $('#plTitle').textContent = $('#npTitle').textContent = s.title;
+    ['#plThumb', '#queueCurrThumb', '#npArt'].forEach(q => { const el = $(q); if (el) el.dataset.ini = initials(s.title); });
     $('#plGenre').textContent = $('#npGenre').textContent = s.genre;
     document.title = `${s.title} · Rishit’s Stereo`;
     $('#npDelete').hidden = !s.user;
@@ -2230,7 +2238,7 @@
       const dur = s.duration ? fmt(s.duration) : '';
       return `<div class="queue-item" data-qid="${s.id}" data-idx="${curIdx + 1 + idx}">` +
         `<span class="q-idx">${pad2(idx + 1)}</span>` +
-        `<span class="q-thumb" aria-hidden="true"></span>` +
+        `<span class="q-thumb" data-ini="${esc(initials(s.title))}" aria-hidden="true"></span>` +
         `<span class="q-title">${esc(s.title)}</span>` +
         (dur ? `<span class="q-dur">${dur}</span>` : '') +
         `<button type="button" class="q-del" data-qdel="${curIdx + 1 + idx}" aria-label="Remove from queue"><svg class="ico"><use href="#i-x"/></svg></button>` +
