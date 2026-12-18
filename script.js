@@ -320,11 +320,18 @@
     return String(S.col).startsWith('pl:') && !S.query.trim();
   }
 
-  /* The cover shows the song's initials instead of a music note: first letter of the first two words
-     ("Montagem Coral" -> MC, "X-Cool" -> XC, "Acido III" -> AI). A one-word title gives one letter. */
+  /* The cover always shows exactly two letters: the first letters of the first two words
+     ("Montagem Coral" -> MC, "Acido III" -> AI). A one-word title uses its first two letters ("Ascension" -> AS).
+     Words that are only numbers ("2026") are skipped so the letters stay letters. */
   function initials(title) {
     const words = String(title || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-    return words.slice(0, 2).map(w => w[0].toUpperCase()).join('') || '♪';
+    const named = words.filter(w => /\p{L}/u.test(w));            /* words that contain a letter */
+    const use = named.length ? named : words;
+    const letters = w => Array.from(w).filter(ch => /[\p{L}\p{N}]/u.test(ch));
+    let out = use.length > 1 ? [letters(use[0])[0], letters(use[1])[0]] : letters(use[0] || '').slice(0, 2);
+    out = out.filter(Boolean);
+    while (out.length < 2) out.push('');                          /* a one-letter title ("A"): keep what exists */
+    return out.join('').toUpperCase() || '♪';
   }
 
   /* Song selection mode (long-press / right-click / Ctrl-click a song). `ids` are the selected song ids. */
