@@ -910,7 +910,7 @@
      Rings launch every RING_MS (500 ms). Both ignore the song's bass / spectrum.
        - the cover stays a circle and scales smoothly bigger → smaller → bigger;
        - largest cover size comes from CSS (--pulse-max on .np-art). */
-  S.react = !!store.get('react', true);
+  S.react = !!store.get('react', false);
   document.body.classList.toggle('no-react', !S.react);
   const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)');
   const artWrap = $('.np-art'), artImg = $('#npArt'), plThumbEl = $('#plThumb');
